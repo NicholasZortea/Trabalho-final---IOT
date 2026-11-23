@@ -128,6 +128,22 @@ void entrada(const char* digitado) {
   escrever(MARGEM, Y_ENTRADA, 4, texto);
 }
 
+void rodape(const char* esquerda, const char* direita) {
+  constexpr uint8_t LARGURA_CARACTERE = 6;  // fonte padrão no tamanho 1
+  constexpr uint8_t ALTURA_CARACTERE  = 8;
+  tft.fillRect(0, Y_RODAPE, LARGURA, ALTURA_CARACTERE, corFundoAtual);
+
+  const int larguraDireita = strlen(direita) * LARGURA_CARACTERE;
+  escrever(LARGURA - MARGEM - larguraDireita, Y_RODAPE, 1, direita);
+
+  // Um caractere de folga entre os dois textos
+  const int cabem = (LARGURA - 2 * MARGEM - larguraDireita) / LARGURA_CARACTERE - 1;
+  if (cabem <= 0) return;
+  char texto[64];
+  snprintf(texto, sizeof(texto), "%.*s", cabem, esquerda);
+  escrever(MARGEM, Y_RODAPE, 1, texto);
+}
+
 void fimDeJogo(uint32_t pontos, uint32_t recorde, bool novoRecorde,
                const char* ultimaSenha) {
   limpar(COR_ALERTA);
@@ -147,6 +163,14 @@ void fimDeJogo(uint32_t pontos, uint32_t recorde, bool novoRecorde,
     escrever(MARGEM, 90, 2, texto);
   }
   escrever(MARGEM, Y_RODAPE, 1, "Aperte # para voltar");
+}
+
+void aviso(const char* titulo, const char* detalhe, const char* rodape,
+           uint16_t corFundo) {
+  limpar(corFundo);
+  escrever(MARGEM, 6, 3, titulo);
+  escrever(MARGEM, 50, 2, detalhe);
+  if (rodape) escrever(MARGEM, Y_RODAPE, 1, rodape);
 }
 
 }  // namespace tela

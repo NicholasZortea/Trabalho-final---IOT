@@ -68,6 +68,22 @@ Wi-Fi, broker e ID do módulo (`2`) ficam em `Config.h`.
 
 Sem rede o jogo continua funcionando; a reconexão é tentada a cada 5 s.
 
+### Modo Central
+
+Quando a Central publica `START`, o módulo entra no modo Central (mesmo no
+meio de uma partida standalone):
+
+- o teclado só funciona quando `jogo/modulo/ativo` é `2`; fora da vez a tela
+  mostra **AGUARDE**;
+- o tempo mostrado é o de `jogo/tempo`; quem encerra a partida é a Central;
+- acertar a senha publica `SOLVED` e o módulo fica desarmado (uma rodada só);
+- errar publica `ERROR` e trava o teclado por 3 s; a derrota vem da Central
+  (3 strikes);
+- a linha de baixo mostra a última dica recebida (`G4: 8310` = veio do
+  Grupo 4) e o serial da bomba (`SN: B4-92`), inclusive depois do `SOLVED`;
+- `RESET` volta à tela inicial; `VICTORY`/`DEFEAT` mostram a tela final
+  (`#` volta ao menu).
+
 ## Organização do código
 
 | Arquivo                     | Responsabilidade                              |
@@ -80,3 +96,8 @@ Sem rede o jogo continua funcionando; a reconexão é tentada a cada 5 s.
 | `Recorde.*`                 | recorde persistido na flash                   |
 | `Jogo.*`                    | máquina de estados do jogo (sem `delay`)      |
 | `Rede.*`                    | Wi-Fi + MQTT com a Central                    |
+| `Log.h`                     | logs no Monitor Serial (115200 baud)          |
+
+Os logs (estado do jogo, teclas, Wi-Fi, MQTT enviado/recebido) aparecem no
+Monitor Serial a 115200 baud. Para desligar: `LOGS_ATIVOS = false` em
+`Config.h`.

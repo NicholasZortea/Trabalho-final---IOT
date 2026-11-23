@@ -23,6 +23,7 @@
 #include <Keypad.h>
 #include "Config.h"
 #include "Jogo.h"
+#include "Log.h"
 #include "Rede.h"
 #include "Tela.h"
 
@@ -54,6 +55,8 @@ void iniciarTeclado() {
 }  // namespace
 
 void setup() {
+  if (config::LOGS_ATIVOS) Serial.begin(config::VELOCIDADE_SERIAL);
+  LOG("Senha Quimica - modulo %u iniciando", config::MODULO_ID);
   randomSeed(esp_random());  // sorteio diferente a cada vez que liga
   tela::iniciar();
   iniciarTeclado();
@@ -66,7 +69,10 @@ void loop() {
   rede::atualizar(agora);
 
   const char tecla = teclado->getKey();
-  if (tecla) jogo.tratarTecla(tecla, agora);
+  if (tecla) {
+    LOG("Tecla %c", tecla);
+    jogo.tratarTecla(tecla, agora);
+  }
 
   jogo.atualizar(agora);
 }

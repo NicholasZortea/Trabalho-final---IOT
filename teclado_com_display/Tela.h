@@ -5,7 +5,7 @@
 //    y=30  dicas: símbolos dos elementos sorteados
 //    y=62  mensagem de status
 //    y=86  senha sendo digitada
-//    y=124 pontuação
+//    y=124 pontuação (no modo Central: última dica recebida + serial)
 // =============================================================================
 #pragma once
 
@@ -39,7 +39,15 @@ void rodada(const Desafio& desafio, const Placar& placar,
 void tempo(uint16_t segundosRestantes);
 void entrada(const char* digitado);
 
+// Reescreve a linha de baixo: texto à esquerda (cortado se não couber) e
+// texto à direita, alinhado na borda.
+void rodape(const char* esquerda, const char* direita);
+
 void fimDeJogo(uint32_t pontos, uint32_t recorde, bool novoRecorde,
                const char* ultimaSenha);
+
+// Tela cheia simples: título grande, uma linha de detalhe e rodapé opcional.
+void aviso(const char* titulo, const char* detalhe, const char* rodape,
+           uint16_t corFundo);
 
 }  // namespace tela

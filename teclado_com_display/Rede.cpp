@@ -3,6 +3,7 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include "Config.h"
+#include "Log.h"
 
 namespace {
 
@@ -27,6 +28,7 @@ uint8_t origemDica = 0;
 char    dica[64]  = "";
 
 uint32_t ultimaTentativaMs = 0;
+bool     wifiConectado     = false;  // só para logar quando muda
 
 bool partidaNaMinhaVez() {
   return mqtt.connected() && estado == rede::EstadoPartida::RODANDO && vez;
@@ -38,6 +40,9 @@ void aoReceber(char* topico, byte* payload, unsigned int tamanho) {
   memcpy(msg, payload, tamanho);
   msg[tamanho] = '\0';
   while (tamanho > 0 && isspace((unsigned char)msg[tamanho - 1])) msg[--tamanho] = '\0';
+
+  // jogo/tempo chega 1x por segundo: fora do log para não poluir
+  if (strcmp(topico, "jogo/tempo") != 0) LOG("MQTT <- %s: %s", topico, msg);
 
   if (strcmp(topico, "jogo/estado") == 0) {
     if (strcmp(msg, "START") == 0) {
@@ -77,11 +82,20 @@ void aoReceber(char* topico, byte* payload, unsigned int tamanho) {
 
 void conectarMqtt() {
   // LWT: se a placa cair, o broker publica OFFLINE (retain) por nós
-  if (!mqtt.connect(idCliente, topicoStatus, 0, true, "OFFLINE")) return;
+  LOG("MQTT: conectando em %s:%u...", config::MQTT_BROKER, config::MQTT_PORTA);
+  if (!mqtt.connect(idCliente, topicoStatus, 0, true, "OFFLINE")) {
+    // códigos em PubSubClient.h (MQTT_CONNECTION_TIMEOUT = -4, etc.)
+    LOG("MQTT: falhou (state=%d), nova tentativa em %lu ms", mqtt.state(),
+        (unsigned long)config::INTERVALO_RECONEXAO_MS);
+    return;
+  }
+  LOG("MQTT: conectado como %s", idCliente);
 
   mqtt.publish(topicoStatus, "ONLINE", true);
-  mqtt.subscribe("jogo/estado");
+  // serial antes do estado: os retidos chegam nessa ordem, então o serial já
+  // está certo quando o START (retido) faz o jogo desenhar a rodada
   mqtt.subscribe("jogo/serial");
+  mqtt.subscribe("jogo/estado");
   mqtt.subscribe("jogo/modulo/ativo");
   mqtt.subscribe("jogo/tempo");
   mqtt.subscribe(assinaturaDica);
@@ -103,6 +117,7 @@ void iniciar() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(config::WIFI_SSID, config::WIFI_SENHA);
+  LOG("Wi-Fi: conectando em %s...", config::WIFI_SSID);
 
   mqtt.setServer(config::MQTT_BROKER, config::MQTT_PORTA);
   mqtt.setCallback(aoReceber);
@@ -112,7 +127,13 @@ void iniciar() {
 }
 
 void atualizar(uint32_t agora) {
-  if (WiFi.status() != WL_CONNECTED) return;  // o Wi-Fi reconecta sozinho
+  const bool wifiAgora = WiFi.status() == WL_CONNECTED;
+  if (wifiAgora != wifiConectado) {
+    wifiConectado = wifiAgora;
+    if (wifiAgora) LOG("Wi-Fi: conectado, IP %s", WiFi.localIP().toString().c_str());
+    else           LOG("Wi-Fi: desconectado");
+  }
+  if (!wifiAgora) return;  // o Wi-Fi reconecta sozinho
 
   if (mqtt.connected()) {
     mqtt.loop();
@@ -138,26 +159,38 @@ bool novaDica(uint8_t& origem, const char*& conteudo) {
 }
 
 void publicarResolvido() {
-  if (!partidaNaMinhaVez() || resolvido) return;
+  if (!partidaNaMinhaVez() || resolvido) {
+    LOG("MQTT: SOLVED nao enviado (conectado=%d vez=%d resolvido=%d)",
+        mqtt.connected(), vez, resolvido);
+    return;
+  }
   resolvido = true;
-  mqtt.publish(topicoEvento, "SOLVED");
+  const bool ok = mqtt.publish(topicoEvento, "SOLVED");
+  LOG("MQTT -> %s: SOLVED%s", topicoEvento, ok ? "" : " (FALHOU)");
 }
 
 void publicarErro() {
-  if (!partidaNaMinhaVez() || resolvido) return;
-  mqtt.publish(topicoEvento, "ERROR");
+  if (!partidaNaMinhaVez() || resolvido) {
+    LOG("MQTT: ERROR nao enviado (conectado=%d vez=%d resolvido=%d)",
+        mqtt.connected(), vez, resolvido);
+    return;
+  }
+  const bool ok = mqtt.publish(topicoEvento, "ERROR");
+  LOG("MQTT -> %s: ERROR%s", topicoEvento, ok ? "" : " (FALHOU)");
 }
 
 void enviarDica(uint8_t destino, const char* conteudo) {
   if (!mqtt.connected() || estado != EstadoPartida::RODANDO) return;
   char topico[36];
   snprintf(topico, sizeof(topico), "jogo/modulo/%d/dica/%d", destino, config::MODULO_ID);
-  mqtt.publish(topico, conteudo);
+  const bool ok = mqtt.publish(topico, conteudo);
+  LOG("MQTT -> %s: %s%s", topico, conteudo, ok ? "" : " (FALHOU)");
 }
 
 void enviarDicaAleatoria(const char* conteudo) {
   if (!mqtt.connected() || estado != EstadoPartida::RODANDO) return;
-  mqtt.publish(topicoDicaAleatoria, conteudo);
+  const bool ok = mqtt.publish(topicoDicaAleatoria, conteudo);
+  LOG("MQTT -> %s: %s%s", topicoDicaAleatoria, conteudo, ok ? "" : " (FALHOU)");
 }
 
 }  // namespace rede

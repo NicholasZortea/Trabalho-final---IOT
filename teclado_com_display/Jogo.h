@@ -13,12 +13,23 @@
 //   Errar a senha ou deixar o tempo acabar custa 1 vida. Sem vidas, a
 //   partida vai para FIM_DE_JOGO; '#' volta ao MENU.
 //   Todas as esperas usam millis(): o loop nunca fica travado em delay().
+//
+//  Modo Central (RFC 001): START da Central começa uma partida mesmo no
+//  meio de uma standalone. Nesse modo:
+//   - o teclado só funciona na vez do módulo (AGUARDANDO_VEZ fora dela);
+//   - o tempo mostrado é o de jogo/tempo e quem encerra é a Central;
+//   - acertar publica SOLVED e o módulo fica desarmado (uma rodada só);
+//   - errar publica ERROR; a derrota vem da Central (3 strikes);
+//   - RESET volta ao MENU; VICTORY/DEFEAT mostram a tela final;
+//   - o rodapé mostra a última dica recebida e o serial da bomba, inclusive
+//     depois do SOLVED (outros grupos podem precisar ler a dica).
 // =============================================================================
 #pragma once
 
 #include <Arduino.h>
 #include "Config.h"
 #include "Desafio.h"
+#include "Rede.h"
 #include "Tela.h"
 
 class Jogo {
@@ -30,6 +41,7 @@ class Jogo {
  private:
   enum class Estado {
     MENU,
+    AGUARDANDO_VEZ,
     DIGITANDO,
     CONFERINDO,
     BLOQUEADO,
@@ -40,7 +52,7 @@ class Jogo {
 
   // Transições
   void irParaMenu(uint32_t agora);
-  void novaPartida(uint32_t agora);
+  void novaPartida(uint32_t agora, bool central);
   void novaRodada(uint32_t agora);
   void conferirSenha(uint32_t agora);
   void venceuRodada(uint32_t agora);
@@ -48,6 +60,12 @@ class Jogo {
   void esgotouTempo(uint32_t agora);
   void fimDeJogo(uint32_t agora);
   void voltarADigitar(uint32_t agora);
+
+  // Central (MQTT)
+  void sincronizarComCentral(uint32_t agora);
+  void aguardarVez(uint32_t agora);
+  void encerrarPartidaCentral(bool vitoria, uint32_t agora);
+  void desenharRodapeCentral();
 
   // Entrada do jogador
   void digitar(char tecla, uint32_t agora);
@@ -74,6 +92,10 @@ class Jogo {
   Desafio  desafio_{};
   char     entrada_[config::TAMANHO_SENHA + 1] = "";
   uint8_t  digitados_ = 0;
+
+  bool modoCentral_ = false;  // partida atual foi iniciada pela Central
+  rede::EstadoPartida estadoCentral_ = rede::EstadoPartida::ESPERA;  // último visto
+  char dica_[72] = "";  // última dica recebida, já como "G<origem>: <conteúdo>"
 
   uint8_t  nivel_ = 1;
   uint8_t  vidas_ = config::VIDAS_INICIAIS;

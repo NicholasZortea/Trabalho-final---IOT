@@ -42,6 +42,10 @@ constexpr char     MQTT_BROKER[]          = "192.168.2.100";
 constexpr uint16_t MQTT_PORTA             = 1883;
 constexpr uint32_t INTERVALO_RECONEXAO_MS = 5000;
 
+// --- Logs no Monitor Serial (ver Log.h) --------------------------------------
+constexpr bool     LOGS_ATIVOS       = true;
+constexpr uint32_t VELOCIDADE_SERIAL = 115200;
+
 // --- Teclado 4x4 -------------------------------------------------------------
 //  Linhas usam INPUT_PULLUP: evitar GPIO 34-39 (sem pull-up) e pinos de boot
 //  (0, 2, 12, 15).
