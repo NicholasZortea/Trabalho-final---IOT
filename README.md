@@ -19,7 +19,7 @@ da Central (Grupo 1) — veja [Rede](#rede-mqtt).
 | `D`   | apaga o último dígito          |
 | `*`   | apaga tudo                     |
 | `#`   | começa a partida / volta ao menu |
-| `A`   | envia nossa dica (só no modo Central, na nossa vez) |
+| `A`   | mostra nossa dica; no modo Central, na nossa vez, também envia |
 
 ### Vidas, tempo e pontos
 
@@ -83,6 +83,11 @@ meio de uma partida standalone):
 - na nossa vez, `A` envia a **nossa dica** — a soma dos dígitos da senha
   (`Soma digitos: 12`) — para a Central sortear qual grupo recebe. Vale uma
   vez por partida;
+- ao apertar `A`, a tela mostra por 2,5 s a dica **do jeito que ela aparece
+  para os outros grupos** (mesmo `tela::dica()`), com o payload MQTT no
+  rodapé. Serve de referência para quem for implementar a exibição da nossa
+  dica. No standalone a tecla só mostra essa prévia, sem enviar; depois de
+  enviada, apertar de novo mostra a dica sem reenviar;
 - fora da vez (antes dela ou depois do `SOLVED`), a tela mostra a última dica
   recebida inteira, com o grupo de origem. Na nossa vez ela aparece resumida
   na linha de baixo (`G4: ...`), ao lado do serial da bomba (`SN: B4-92`);

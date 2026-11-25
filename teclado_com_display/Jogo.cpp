@@ -34,6 +34,13 @@ void Jogo::atualizar(uint32_t agora) {
       }
       break;
 
+    case Estado::MOSTRANDO_DICA:
+      atualizarCronometro(agora);  // o relógio continua correndo
+      if (estado_ == Estado::MOSTRANDO_DICA && esperou(agora, config::TEMPO_RESULTADO_MS)) {
+        sairDaNossaDica(agora);
+      }
+      break;
+
     case Estado::RODADA_VENCIDA:
       if (modoCentral_) break;  // SOLVED é um por partida: fica desarmado
       if (esperou(agora, config::TEMPO_RESULTADO_MS)) {
@@ -68,7 +75,7 @@ void Jogo::tratarTecla(char tecla, uint32_t agora) {
     case Estado::DIGITANDO:
       if      (tecla == config::TECLA_LIMPAR) limparEntrada();
       else if (tecla == config::TECLA_APAGAR) apagarUltimoDigito();
-      else if (tecla == config::TECLA_DICA)   enviarNossaDica();
+      else if (tecla == config::TECLA_DICA)   enviarNossaDica(agora);
       else if (isdigit(tecla))                digitar(tecla, agora);
       break;
 
@@ -195,7 +202,8 @@ void Jogo::sincronizarComCentral(uint32_t agora) {
     origemDica_ = origem;
     strlcpy(conteudoDica_, conteudo, sizeof(conteudoDica_));
     if (modoCentral_) {
-      if (naMinhaRodada())                     desenharRodapeCentral();
+      if (estado_ == Estado::MOSTRANDO_DICA)   {}  // redesenha ao sair dela
+      else if (naMinhaRodada())                desenharRodapeCentral();
       else if (estado_ != Estado::FIM_DE_JOGO) mostrarEspera();
     }
   }
@@ -209,24 +217,51 @@ void Jogo::aguardarVez(uint32_t agora) {
   mostrarEspera();
 }
 
-void Jogo::enviarNossaDica() {
-  if (!modoCentral_) return;  // sem Central não há para quem mandar
-  if (dicaEnviada_) {
-    tela::mensagem("Dica ja enviada");
+void Jogo::enviarNossaDica(uint32_t agora) {
+  // Sem Central não há para quem mandar: só mostra a prévia
+  if (!modoCentral_) {
+    mostrarNossaDica("Previa (sem envio)", agora);
     return;
   }
-  // Soma dos dígitos: ajuda a conferir o palpite sem revelar nenhum dígito
-  unsigned soma = 0;
-  for (const char* c = desafio_.senha; *c; c++) soma += *c - '0';
-
+  if (dicaEnviada_) {  // não reenvia, mas deixa ver de novo
+    mostrarNossaDica("Ja enviada", agora);
+    return;
+  }
   char conteudo[24];
-  snprintf(conteudo, sizeof(conteudo), "Soma digitos: %u", soma);
+  montarNossaDica(conteudo, sizeof(conteudo));
   if (!rede::enviarDicaAleatoria(conteudo)) {
     tela::mensagem("Sem conexao!");
     return;
   }
   dicaEnviada_ = true;
-  tela::mensagem("Dica enviada!");
+  mostrarNossaDica("Enviada a Central", agora);
+}
+
+void Jogo::montarNossaDica(char* destino, size_t tamanho) const {
+  // Soma dos dígitos: ajuda a conferir o palpite sem revelar nenhum dígito
+  unsigned soma = 0;
+  for (const char* c = desafio_.senha; *c; c++) soma += *c - '0';
+  snprintf(destino, tamanho, "Soma digitos: %u", soma);
+}
+
+void Jogo::mostrarNossaDica(const char* situacao, uint32_t agora) {
+  // Mesmo painel que os outros grupos desenham ao receber nossa dica
+  char conteudo[24];
+  montarNossaDica(conteudo, sizeof(conteudo));
+  char payload[40];
+  snprintf(payload, sizeof(payload), "MQTT: %s", conteudo);
+
+  mudarEstado(Estado::MOSTRANDO_DICA, agora);
+  tela::aviso("SUA DICA", situacao, payload, tela::COR_NORMAL);
+  tela::dica(config::MODULO_ID, conteudo);
+  tela::tempo(segundosRestantes(agora));
+}
+
+void Jogo::sairDaNossaDica(uint32_t agora) {
+  // Volta à rodada sem perder o que já foi digitado
+  mudarEstado(Estado::DIGITANDO, agora);
+  mostrarRodada("Digite a senha:", tela::COR_NORMAL, agora);
+  tela::entrada(entrada_);
 }
 
 void Jogo::mostrarEspera() {
@@ -252,7 +287,7 @@ void Jogo::desenharRodapeCentral() {
 
 bool Jogo::naMinhaRodada() const {
   return estado_ == Estado::DIGITANDO || estado_ == Estado::CONFERINDO ||
-         estado_ == Estado::BLOQUEADO;
+         estado_ == Estado::BLOQUEADO || estado_ == Estado::MOSTRANDO_DICA;
 }
 
 void Jogo::encerrarPartidaCentral(bool vitoria, uint32_t agora) {
@@ -336,7 +371,8 @@ uint8_t Jogo::maiorNumeroAtomico() const {
 void Jogo::mudarEstado(Estado novo, uint32_t agora) {
   // Mesma ordem do enum Jogo::Estado
   static const char* const NOMES[] = {"MENU", "AGUARDANDO_VEZ", "DIGITANDO", "CONFERINDO",
-                                      "BLOQUEADO", "RODADA_VENCIDA", "TEMPO_ESGOTADO",
+                                      "BLOQUEADO", "MOSTRANDO_DICA", "RODADA_VENCIDA",
+                                      "TEMPO_ESGOTADO",
                                       "FIM_DE_JOGO"};
   LOG("Estado: %s -> %s", NOMES[(int)estado_], NOMES[(int)novo]);
   estado_         = novo;
