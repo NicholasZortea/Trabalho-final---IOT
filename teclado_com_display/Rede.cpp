@@ -179,18 +179,20 @@ void publicarErro() {
   LOG("MQTT -> %s: ERROR%s", topicoEvento, ok ? "" : " (FALHOU)");
 }
 
-void enviarDica(uint8_t destino, const char* conteudo) {
-  if (!mqtt.connected() || estado != EstadoPartida::RODANDO) return;
+bool enviarDica(uint8_t destino, const char* conteudo) {
+  if (!mqtt.connected() || estado != EstadoPartida::RODANDO) return false;
   char topico[36];
   snprintf(topico, sizeof(topico), "jogo/modulo/%d/dica/%d", destino, config::MODULO_ID);
   const bool ok = mqtt.publish(topico, conteudo);
   LOG("MQTT -> %s: %s%s", topico, conteudo, ok ? "" : " (FALHOU)");
+  return ok;
 }
 
-void enviarDicaAleatoria(const char* conteudo) {
-  if (!mqtt.connected() || estado != EstadoPartida::RODANDO) return;
+bool enviarDicaAleatoria(const char* conteudo) {
+  if (!mqtt.connected() || estado != EstadoPartida::RODANDO) return false;
   const bool ok = mqtt.publish(topicoDicaAleatoria, conteudo);
   LOG("MQTT -> %s: %s%s", topicoDicaAleatoria, conteudo, ok ? "" : " (FALHOU)");
+  return ok;
 }
 
 }  // namespace rede

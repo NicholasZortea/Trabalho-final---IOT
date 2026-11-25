@@ -68,6 +68,7 @@ void Jogo::tratarTecla(char tecla, uint32_t agora) {
     case Estado::DIGITANDO:
       if      (tecla == config::TECLA_LIMPAR) limparEntrada();
       else if (tecla == config::TECLA_APAGAR) apagarUltimoDigito();
+      else if (tecla == config::TECLA_DICA)   enviarNossaDica();
       else if (isdigit(tecla))                digitar(tecla, agora);
       break;
 
@@ -89,7 +90,10 @@ void Jogo::irParaMenu(uint32_t agora) {
 void Jogo::novaPartida(uint32_t agora, bool central) {
   LOG("Nova partida (%s)", central ? "Central" : "standalone");
   modoCentral_ = central;
-  if (central) dica_[0] = '\0';  // dicas da partida anterior não valem mais
+  if (central) {  // dicas da partida anterior não valem mais
+    origemDica_  = 0;
+    dicaEnviada_ = false;
+  }
   nivel_  = 1;
   vidas_  = config::VIDAS_INICIAIS;
   pontos_ = 0;
@@ -122,6 +126,10 @@ void Jogo::venceuRodada(uint32_t agora) {
   pontos_ += nivel_ * config::PONTOS_POR_NIVEL + segundosQuandoVenceu_;
 
   mudarEstado(Estado::RODADA_VENCIDA, agora);
+  if (modoCentral_) {  // desarmado até o fim: tela de espera com a dica
+    mostrarEspera();
+    return;
+  }
   mostrarRodada("Desarmado!", tela::COR_ACERTO, agora);
   tela::entrada(entrada_);
 }
@@ -180,30 +188,71 @@ void Jogo::sincronizarComCentral(uint32_t agora) {
     }
   }
 
-  // Dica nova: guarda e mostra no rodapé (continua valendo após o SOLVED)
+  // Dica nova: guarda e mostra (continua valendo após o SOLVED)
   uint8_t     origem;
   const char* conteudo;
   if (rede::novaDica(origem, conteudo)) {
-    snprintf(dica_, sizeof(dica_), "G%u: %s", origem, conteudo);
-    if (modoCentral_ && estado_ != Estado::FIM_DE_JOGO) desenharRodapeCentral();
+    origemDica_ = origem;
+    strlcpy(conteudoDica_, conteudo, sizeof(conteudoDica_));
+    if (modoCentral_) {
+      if (naMinhaRodada())                     desenharRodapeCentral();
+      else if (estado_ != Estado::FIM_DE_JOGO) mostrarEspera();
+    }
   }
 
   // Perdeu a vez no meio da rodada: trava o teclado até ser liberado de novo
-  const bool jogando = estado_ == Estado::DIGITANDO || estado_ == Estado::CONFERINDO ||
-                       estado_ == Estado::BLOQUEADO;
-  if (modoCentral_ && jogando && !rede::minhaVez()) aguardarVez(agora);
+  if (modoCentral_ && naMinhaRodada() && !rede::minhaVez()) aguardarVez(agora);
 }
 
 void Jogo::aguardarVez(uint32_t agora) {
   mudarEstado(Estado::AGUARDANDO_VEZ, agora);
-  tela::aviso("AGUARDE", "Vez de outro grupo", nullptr, tela::COR_NORMAL);
+  mostrarEspera();
+}
+
+void Jogo::enviarNossaDica() {
+  if (!modoCentral_) return;  // sem Central não há para quem mandar
+  if (dicaEnviada_) {
+    tela::mensagem("Dica ja enviada");
+    return;
+  }
+  // Soma dos dígitos: ajuda a conferir o palpite sem revelar nenhum dígito
+  unsigned soma = 0;
+  for (const char* c = desafio_.senha; *c; c++) soma += *c - '0';
+
+  char conteudo[24];
+  snprintf(conteudo, sizeof(conteudo), "Soma digitos: %u", soma);
+  if (!rede::enviarDicaAleatoria(conteudo)) {
+    tela::mensagem("Sem conexao!");
+    return;
+  }
+  dicaEnviada_ = true;
+  tela::mensagem("Dica enviada!");
+}
+
+void Jogo::mostrarEspera() {
+  if (estado_ == Estado::RODADA_VENCIDA) {
+    tela::aviso("DESARMADO!", "Aguarde a equipe", nullptr, tela::COR_ACERTO);
+  } else {
+    tela::aviso("AGUARDE", "Vez de outro grupo", nullptr, tela::COR_NORMAL);
+  }
+  if (origemDica_) tela::dica(origemDica_, conteudoDica_);
   desenharRodapeCentral();
 }
 
 void Jogo::desenharRodapeCentral() {
   char serial[12];
   snprintf(serial, sizeof(serial), "SN: %s", rede::serial());
-  tela::rodape(dica_, serial);
+  // Na nossa vez a dica cabe só resumida aqui; fora dela o painel mostra tudo
+  char resumo[72] = "";
+  if (origemDica_ && naMinhaRodada()) {
+    snprintf(resumo, sizeof(resumo), "G%u: %s", (unsigned)origemDica_, conteudoDica_);
+  }
+  tela::rodape(resumo, serial);
+}
+
+bool Jogo::naMinhaRodada() const {
+  return estado_ == Estado::DIGITANDO || estado_ == Estado::CONFERINDO ||
+         estado_ == Estado::BLOQUEADO;
 }
 
 void Jogo::encerrarPartidaCentral(bool vitoria, uint32_t agora) {

@@ -19,6 +19,7 @@ da Central (Grupo 1) — veja [Rede](#rede-mqtt).
 | `D`   | apaga o último dígito          |
 | `*`   | apaga tudo                     |
 | `#`   | começa a partida / volta ao menu |
+| `A`   | envia nossa dica (só no modo Central, na nossa vez) |
 
 ### Vidas, tempo e pontos
 
@@ -79,8 +80,15 @@ meio de uma partida standalone):
 - acertar a senha publica `SOLVED` e o módulo fica desarmado (uma rodada só);
 - errar publica `ERROR` e trava o teclado por 3 s; a derrota vem da Central
   (3 strikes);
-- a linha de baixo mostra a última dica recebida (`G4: 8310` = veio do
-  Grupo 4) e o serial da bomba (`SN: B4-92`), inclusive depois do `SOLVED`;
+- na nossa vez, `A` envia a **nossa dica** — a soma dos dígitos da senha
+  (`Soma digitos: 12`) — para a Central sortear qual grupo recebe. Vale uma
+  vez por partida;
+- fora da vez (antes dela ou depois do `SOLVED`), a tela mostra a última dica
+  recebida inteira, com o grupo de origem. Na nossa vez ela aparece resumida
+  na linha de baixo (`G4: ...`), ao lado do serial da bomba (`SN: B4-92`);
+- quem mostra a dica é `tela::dica()` em `Tela.cpp`: um `if` por grupo de
+  origem (o ramo `origem == 2` é o formato da nossa dica). Grupos sem ramo
+  próprio aparecem como texto puro, quebrado em até 3 linhas;
 - `RESET` volta à tela inicial; `VICTORY`/`DEFEAT` mostram a tela final
   (`#` volta ao menu).
 

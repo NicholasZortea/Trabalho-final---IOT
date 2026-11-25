@@ -35,7 +35,8 @@ bool novaDica(uint8_t& origem, const char*& conteudo);
 void publicarResolvido();
 void publicarErro();
 
-void enviarDica(uint8_t destino, const char* conteudo);  // direto a um grupo
-void enviarDicaAleatoria(const char* conteudo);          // Central sorteia
+// Só publicam com a partida rodando; retornam true se a mensagem saiu.
+bool enviarDica(uint8_t destino, const char* conteudo);  // direto a um grupo
+bool enviarDicaAleatoria(const char* conteudo);          // Central sorteia
 
 }  // namespace rede

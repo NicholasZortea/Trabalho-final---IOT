@@ -33,6 +33,7 @@ constexpr uint16_t PONTOS_POR_NIVEL = 10;  // + 1 ponto por segundo restante
 constexpr char TECLA_LIMPAR    = '*';  // apaga tudo que foi digitado
 constexpr char TECLA_APAGAR    = 'D';  // apaga o último dígito
 constexpr char TECLA_CONFIRMAR = '#';  // começa / recomeça a partida
+constexpr char TECLA_DICA      = 'A';  // modo Central: envia nossa dica (1x por partida)
 
 // --- Rede: Wi-Fi do laboratório + broker MQTT da Central (RFC 001) ----------
 constexpr uint8_t  MODULO_ID              = 2;  // número do grupo

@@ -21,8 +21,11 @@
 //   - acertar publica SOLVED e o módulo fica desarmado (uma rodada só);
 //   - errar publica ERROR; a derrota vem da Central (3 strikes);
 //   - RESET volta ao MENU; VICTORY/DEFEAT mostram a tela final;
-//   - o rodapé mostra a última dica recebida e o serial da bomba, inclusive
-//     depois do SOLVED (outros grupos podem precisar ler a dica).
+//   - na nossa vez, TECLA_DICA envia nossa dica (soma dos dígitos da senha)
+//     para a Central sortear quem recebe; uma vez por partida;
+//   - fora da vez (antes dela ou depois do SOLVED) a tela mostra a última
+//     dica recebida inteira; na vez, ela fica resumida no rodapé, ao lado
+//     do serial (outros grupos podem precisar ler a dica).
 // =============================================================================
 #pragma once
 
@@ -65,7 +68,10 @@ class Jogo {
   void sincronizarComCentral(uint32_t agora);
   void aguardarVez(uint32_t agora);
   void encerrarPartidaCentral(bool vitoria, uint32_t agora);
+  void enviarNossaDica();
+  void mostrarEspera();
   void desenharRodapeCentral();
+  bool naMinhaRodada() const;  // digitando, conferindo ou bloqueado
 
   // Entrada do jogador
   void digitar(char tecla, uint32_t agora);
@@ -95,7 +101,9 @@ class Jogo {
 
   bool modoCentral_ = false;  // partida atual foi iniciada pela Central
   rede::EstadoPartida estadoCentral_ = rede::EstadoPartida::ESPERA;  // último visto
-  char dica_[72] = "";  // última dica recebida, já como "G<origem>: <conteúdo>"
+  uint8_t origemDica_ = 0;         // 0 = nenhuma dica recebida nesta partida
+  char    conteudoDica_[64] = "";
+  bool    dicaEnviada_ = false;    // nossa dica sai só uma vez por partida
 
   uint8_t  nivel_ = 1;
   uint8_t  vidas_ = config::VIDAS_INICIAIS;

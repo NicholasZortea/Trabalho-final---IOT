@@ -6,6 +6,9 @@
 //    y=62  mensagem de status
 //    y=86  senha sendo digitada
 //    y=124 pontuação (no modo Central: última dica recebida + serial)
+//
+//  Fora da vez (modo Central), aviso() ocupa o topo e dica() desenha a
+//  dica recebida inteira em y=72.
 // =============================================================================
 #pragma once
 
@@ -38,6 +41,12 @@ void rodada(const Desafio& desafio, const Placar& placar,
 // Atualizações parciais, sem piscar a tela.
 void tempo(uint16_t segundosRestantes);
 void entrada(const char* digitado);
+void mensagem(const char* texto);
+
+// Painel da dica recebida (y=72 a 118), abaixo do detalhe de aviso().
+// Cada grupo de origem tem seu próprio jeito de mostrar a dica; origem
+// desconhecida cai no formato genérico (texto quebrado em linhas).
+void dica(uint8_t origem, const char* conteudo);
 
 // Reescreve a linha de baixo: texto à esquerda (cortado se não couber) e
 // texto à direita, alinhado na borda.

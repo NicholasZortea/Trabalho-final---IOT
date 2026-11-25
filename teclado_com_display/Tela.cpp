@@ -18,6 +18,10 @@ constexpr uint16_t Y_DICAS    = 30;
 constexpr uint16_t Y_MENSAGEM = 62;
 constexpr uint16_t Y_ENTRADA  = 86;
 constexpr uint16_t Y_RODAPE   = 124;
+constexpr uint16_t Y_PAINEL_DICA = 72;  // abaixo do detalhe de aviso()
+
+constexpr uint8_t LARGURA_CARACTERE = 6;  // fonte padrão no tamanho 1
+constexpr uint8_t ALTURA_CARACTERE  = 8;
 
 constexpr uint16_t X_VIDAS       = 80;
 constexpr uint16_t RAIO_VIDA     = 6;
@@ -68,6 +72,25 @@ void desenharDicas(const Desafio& desafio) {
   }
 }
 
+// Escreve no tamanho 1 quebrando em linhas (de preferência nos espaços).
+void escreverQuebrado(uint16_t y, const char* texto, uint8_t maxLinhas) {
+  constexpr size_t POR_LINHA = (LARGURA - 2 * MARGEM) / LARGURA_CARACTERE;
+  char linha[POR_LINHA + 1];
+  for (uint8_t l = 0; l < maxLinhas && *texto; l++) {
+    size_t n = strlen(texto);
+    if (n > POR_LINHA) {
+      size_t corte = POR_LINHA;
+      while (corte > 0 && texto[corte] != ' ') corte--;
+      n = corte > 0 ? corte : POR_LINHA;  // palavra maior que a linha: corta
+    }
+    memcpy(linha, texto, n);
+    linha[n] = '\0';
+    escrever(MARGEM, y + l * (ALTURA_CARACTERE + 2), 1, linha);
+    texto += n;
+    while (*texto == ' ') texto++;
+  }
+}
+
 void desenharRodape(uint32_t pontos) {
   char texto[24];
   snprintf(texto, sizeof(texto), "Pontos: %lu", (unsigned long)pontos);
@@ -93,7 +116,7 @@ void menu(uint32_t recorde) {
 
   escrever(MARGEM, 70, 1, "Senha = numeros atomicos em ordem");
   escrever(MARGEM, 82, 1, "Ex: Ne C B -> 1065");
-  escrever(MARGEM, 94, 1, "* limpa   D apaga");
+  escrever(MARGEM, 94, 1, "* limpa   D apaga   A dica");
 
   char texto[24];
   snprintf(texto, sizeof(texto), "Recorde: %lu", (unsigned long)recorde);
@@ -128,9 +151,39 @@ void entrada(const char* digitado) {
   escrever(MARGEM, Y_ENTRADA, 4, texto);
 }
 
+void mensagem(const char* texto) {
+  tft.fillRect(0, Y_MENSAGEM, LARGURA, 2 * ALTURA_CARACTERE, corFundoAtual);
+  escrever(MARGEM, Y_MENSAGEM, 2, texto);
+}
+
+void dica(uint8_t origem, const char* conteudo) {
+  constexpr uint16_t ALTURA_PAINEL = Y_RODAPE - Y_PAINEL_DICA - 4;
+  constexpr uint16_t Y_TEXTO       = Y_PAINEL_DICA + ALTURA_CARACTERE + 4;
+  tft.fillRect(0, Y_PAINEL_DICA, LARGURA, ALTURA_PAINEL, corFundoAtual);
+
+  char titulo[24];
+  snprintf(titulo, sizeof(titulo), "Dica do Grupo %u:", (unsigned)origem);
+  tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
+  escrever(MARGEM, Y_PAINEL_DICA, 1, titulo);
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
+
+  if (origem == 2) {
+    // Grupo 2 (Senha Quimica): payload "Soma digitos: <n>", a soma dos
+    // 4 digitos da senha. Mostra o numero grande para conferir o palpite.
+    const char* valor = strchr(conteudo, ':');
+    if (valor) {
+      valor++;
+      while (*valor == ' ') valor++;
+      escrever(MARGEM, Y_TEXTO, 1, "Soma dos digitos da senha:");
+      escrever(MARGEM, Y_TEXTO + ALTURA_CARACTERE + 4, 3, valor);
+      return;
+    }
+  }
+  // Outros grupos (ou formato inesperado): texto puro, até 3 linhas
+  escreverQuebrado(Y_TEXTO, conteudo, 3);
+}
+
 void rodape(const char* esquerda, const char* direita) {
-  constexpr uint8_t LARGURA_CARACTERE = 6;  // fonte padrão no tamanho 1
-  constexpr uint8_t ALTURA_CARACTERE  = 8;
   tft.fillRect(0, Y_RODAPE, LARGURA, ALTURA_CARACTERE, corFundoAtual);
 
   const int larguraDireita = strlen(direita) * LARGURA_CARACTERE;
