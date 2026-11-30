@@ -44,8 +44,7 @@ void entrada(const char* digitado);
 void mensagem(const char* texto);
 
 // Painel da dica recebida (y=72 a 118), abaixo do detalhe de aviso().
-// Cada grupo de origem tem seu próprio jeito de mostrar a dica; origem
-// desconhecida cai no formato genérico (texto quebrado em linhas).
+// Mostra o grupo de origem e o texto da dica, quebrado em até 3 linhas.
 void dica(uint8_t origem, const char* conteudo);
 
 // Reescreve a linha de baixo: texto à esquerda (cortado se não couber) e

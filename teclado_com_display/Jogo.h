@@ -22,10 +22,8 @@
 //   - errar publica ERROR; a derrota vem da Central (3 strikes);
 //   - RESET volta ao MENU; VICTORY/DEFEAT mostram a tela final;
 //   - na nossa vez, TECLA_DICA envia nossa dica (soma dos dígitos da senha)
-//     para a Central sortear quem recebe; uma vez por partida. A tela mostra
-//     por alguns segundos a dica do jeito que ela aparece para os outros
-//     grupos (referência para eles implementarem). No standalone a tecla só
-//     mostra essa prévia, sem enviar nada;
+//     para a Central sortear quem recebe; uma vez por partida. A tela só
+//     confirma o envio, sem mostrar a dica. No standalone não envia nada;
 //   - fora da vez (antes dela ou depois do SOLVED) a tela mostra a última
 //     dica recebida inteira; na vez, ela fica resumida no rodapé, ao lado
 //     do serial (outros grupos podem precisar ler a dica).
@@ -51,7 +49,6 @@ class Jogo {
     DIGITANDO,
     CONFERINDO,
     BLOQUEADO,
-    MOSTRANDO_DICA,  // tela com a nossa dica; volta sozinho para DIGITANDO
     RODADA_VENCIDA,
     TEMPO_ESGOTADO,
     FIM_DE_JOGO
@@ -72,13 +69,11 @@ class Jogo {
   void sincronizarComCentral(uint32_t agora);
   void aguardarVez(uint32_t agora);
   void encerrarPartidaCentral(bool vitoria, uint32_t agora);
-  void enviarNossaDica(uint32_t agora);
-  void mostrarNossaDica(const char* situacao, uint32_t agora);
-  void sairDaNossaDica(uint32_t agora);
+  void enviarNossaDica();
   void montarNossaDica(char* destino, size_t tamanho) const;
   void mostrarEspera();
   void desenharRodapeCentral();
-  bool naMinhaRodada() const;  // digitando, conferindo, bloqueado ou vendo a dica
+  bool naMinhaRodada() const;  // digitando, conferindo ou bloqueado
 
   // Entrada do jogador
   void digitar(char tecla, uint32_t agora);
@@ -109,7 +104,7 @@ class Jogo {
   bool modoCentral_ = false;  // partida atual foi iniciada pela Central
   rede::EstadoPartida estadoCentral_ = rede::EstadoPartida::ESPERA;  // último visto
   uint8_t origemDica_ = 0;         // 0 = nenhuma dica recebida nesta partida
-  char    conteudoDica_[64] = "";
+  char    conteudoDica_[128] = "";  // mesmo tamanho do buffer em Rede.cpp
   bool    dicaEnviada_ = false;    // nossa dica sai só uma vez por partida
 
   uint8_t  nivel_ = 1;

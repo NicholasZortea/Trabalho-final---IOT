@@ -25,7 +25,7 @@ uint16_t tempo      = 0;
 
 bool    temDica   = false;
 uint8_t origemDica = 0;
-char    dica[64]  = "";
+char    dica[128] = "";  // radar do Grupo 5 chega a ~86 caracteres
 
 uint32_t ultimaTentativaMs = 0;
 bool     wifiConectado     = false;  // só para logar quando muda

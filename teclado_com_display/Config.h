@@ -54,6 +54,7 @@ constexpr uint8_t LINHAS_TECLADO  = 4;
 constexpr uint8_t COLUNAS_TECLADO = 4;
 constexpr uint8_t PINOS_LINHAS[LINHAS_TECLADO]   = {13, 17, 21, 22};
 constexpr uint8_t PINOS_COLUNAS[COLUNAS_TECLADO] = {25, 26, 27, 32};
+constexpr uint16_t DEBOUNCE_TECLADO_MS = 100;
 
 // --- Display integrado do TTGO T-Display (ST7789 135x240) --------------------
 constexpr int8_t PINO_TFT_MOSI = 19;

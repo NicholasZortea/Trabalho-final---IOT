@@ -49,6 +49,7 @@ void iniciarTeclado() {
 
   static Keypad instancia(makeKeymap(MAPA_TECLAS), pinosLinhas, pinosColunas,
                           config::LINHAS_TECLADO, config::COLUNAS_TECLADO);
+  instancia.setDebounceTime(config::DEBOUNCE_TECLADO_MS);
   teclado = &instancia;
 }
 

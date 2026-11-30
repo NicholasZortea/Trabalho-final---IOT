@@ -34,13 +34,6 @@ void Jogo::atualizar(uint32_t agora) {
       }
       break;
 
-    case Estado::MOSTRANDO_DICA:
-      atualizarCronometro(agora);  // o relógio continua correndo
-      if (estado_ == Estado::MOSTRANDO_DICA && esperou(agora, config::TEMPO_RESULTADO_MS)) {
-        sairDaNossaDica(agora);
-      }
-      break;
-
     case Estado::RODADA_VENCIDA:
       if (modoCentral_) break;  // SOLVED é um por partida: fica desarmado
       if (esperou(agora, config::TEMPO_RESULTADO_MS)) {
@@ -75,7 +68,7 @@ void Jogo::tratarTecla(char tecla, uint32_t agora) {
     case Estado::DIGITANDO:
       if      (tecla == config::TECLA_LIMPAR) limparEntrada();
       else if (tecla == config::TECLA_APAGAR) apagarUltimoDigito();
-      else if (tecla == config::TECLA_DICA)   enviarNossaDica(agora);
+      else if (tecla == config::TECLA_DICA)   enviarNossaDica();
       else if (isdigit(tecla))                digitar(tecla, agora);
       break;
 
@@ -202,8 +195,7 @@ void Jogo::sincronizarComCentral(uint32_t agora) {
     origemDica_ = origem;
     strlcpy(conteudoDica_, conteudo, sizeof(conteudoDica_));
     if (modoCentral_) {
-      if (estado_ == Estado::MOSTRANDO_DICA)   {}  // redesenha ao sair dela
-      else if (naMinhaRodada())                desenharRodapeCentral();
+      if (naMinhaRodada())                     desenharRodapeCentral();
       else if (estado_ != Estado::FIM_DE_JOGO) mostrarEspera();
     }
   }
@@ -217,14 +209,14 @@ void Jogo::aguardarVez(uint32_t agora) {
   mostrarEspera();
 }
 
-void Jogo::enviarNossaDica(uint32_t agora) {
-  // Sem Central não há para quem mandar: só mostra a prévia
-  if (!modoCentral_) {
-    mostrarNossaDica("Previa (sem envio)", agora);
+void Jogo::enviarNossaDica() {
+  // A dica é para os outros grupos: aqui só confirma o envio, sem mostrá-la
+  if (!modoCentral_) {  // sem Central não há para quem mandar
+    tela::mensagem("Sem Central");
     return;
   }
-  if (dicaEnviada_) {  // não reenvia, mas deixa ver de novo
-    mostrarNossaDica("Ja enviada", agora);
+  if (dicaEnviada_) {
+    tela::mensagem("Dica ja enviada");
     return;
   }
   char conteudo[24];
@@ -234,7 +226,7 @@ void Jogo::enviarNossaDica(uint32_t agora) {
     return;
   }
   dicaEnviada_ = true;
-  mostrarNossaDica("Enviada a Central", agora);
+  tela::mensagem("Dica enviada!");
 }
 
 void Jogo::montarNossaDica(char* destino, size_t tamanho) const {
@@ -242,26 +234,6 @@ void Jogo::montarNossaDica(char* destino, size_t tamanho) const {
   unsigned soma = 0;
   for (const char* c = desafio_.senha; *c; c++) soma += *c - '0';
   snprintf(destino, tamanho, "Soma digitos: %u", soma);
-}
-
-void Jogo::mostrarNossaDica(const char* situacao, uint32_t agora) {
-  // Mesmo painel que os outros grupos desenham ao receber nossa dica
-  char conteudo[24];
-  montarNossaDica(conteudo, sizeof(conteudo));
-  char payload[40];
-  snprintf(payload, sizeof(payload), "MQTT: %s", conteudo);
-
-  mudarEstado(Estado::MOSTRANDO_DICA, agora);
-  tela::aviso("SUA DICA", situacao, payload, tela::COR_NORMAL);
-  tela::dica(config::MODULO_ID, conteudo);
-  tela::tempo(segundosRestantes(agora));
-}
-
-void Jogo::sairDaNossaDica(uint32_t agora) {
-  // Volta à rodada sem perder o que já foi digitado
-  mudarEstado(Estado::DIGITANDO, agora);
-  mostrarRodada("Digite a senha:", tela::COR_NORMAL, agora);
-  tela::entrada(entrada_);
 }
 
 void Jogo::mostrarEspera() {
@@ -287,7 +259,7 @@ void Jogo::desenharRodapeCentral() {
 
 bool Jogo::naMinhaRodada() const {
   return estado_ == Estado::DIGITANDO || estado_ == Estado::CONFERINDO ||
-         estado_ == Estado::BLOQUEADO || estado_ == Estado::MOSTRANDO_DICA;
+         estado_ == Estado::BLOQUEADO;
 }
 
 void Jogo::encerrarPartidaCentral(bool vitoria, uint32_t agora) {
@@ -371,7 +343,7 @@ uint8_t Jogo::maiorNumeroAtomico() const {
 void Jogo::mudarEstado(Estado novo, uint32_t agora) {
   // Mesma ordem do enum Jogo::Estado
   static const char* const NOMES[] = {"MENU", "AGUARDANDO_VEZ", "DIGITANDO", "CONFERINDO",
-                                      "BLOQUEADO", "MOSTRANDO_DICA", "RODADA_VENCIDA",
+                                      "BLOQUEADO", "RODADA_VENCIDA",
                                       "TEMPO_ESGOTADO",
                                       "FIM_DE_JOGO"};
   LOG("Estado: %s -> %s", NOMES[(int)estado_], NOMES[(int)novo]);

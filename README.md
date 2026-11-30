@@ -19,7 +19,7 @@ da Central (Grupo 1) — veja [Rede](#rede-mqtt).
 | `D`   | apaga o último dígito          |
 | `*`   | apaga tudo                     |
 | `#`   | começa a partida / volta ao menu |
-| `A`   | mostra nossa dica; no modo Central, na nossa vez, também envia |
+| `A`   | modo Central, na nossa vez: envia nossa dica (1x por partida) |
 
 ### Vidas, tempo e pontos
 
@@ -42,6 +42,13 @@ Todos esses valores podem ser ajustados em
 | Colunas | 25, 26, 27, 32  |
 
 O display é o integrado do T-Display (ST7789, 135x240).
+
+![Esquema de ligação do teclado 4x4 no TTGO T-Display](docs/circuito.svg)
+
+## Testes
+
+Teste da lógica no PC, roteiro do jogo standalone e um script que simula a
+Central via MQTT: veja [`testes/README.md`](testes/README.md).
 
 ## Bibliotecas
 
@@ -83,17 +90,14 @@ meio de uma partida standalone):
 - na nossa vez, `A` envia a **nossa dica** — a soma dos dígitos da senha
   (`Soma digitos: 12`) — para a Central sortear qual grupo recebe. Vale uma
   vez por partida;
-- ao apertar `A`, a tela mostra por 2,5 s a dica **do jeito que ela aparece
-  para os outros grupos** (mesmo `tela::dica()`), com o payload MQTT no
-  rodapé. Serve de referência para quem for implementar a exibição da nossa
-  dica. No standalone a tecla só mostra essa prévia, sem enviar; depois de
-  enviada, apertar de novo mostra a dica sem reenviar;
+- ao apertar `A`, a tela só confirma (`Dica enviada!`, `Dica ja enviada`,
+  `Sem conexao!`); a dica em si não aparece no nosso display. No standalone
+  a tecla mostra `Sem Central` e não envia nada;
 - fora da vez (antes dela ou depois do `SOLVED`), a tela mostra a última dica
   recebida inteira, com o grupo de origem. Na nossa vez ela aparece resumida
   na linha de baixo (`G4: ...`), ao lado do serial da bomba (`SN: B4-92`);
-- quem mostra a dica é `tela::dica()` em `Tela.cpp`: um `if` por grupo de
-  origem (o ramo `origem == 2` é o formato da nossa dica). Grupos sem ramo
-  próprio aparecem como texto puro, quebrado em até 3 linhas;
+- quem mostra a dica recebida é `tela::dica()` em `Tela.cpp`: grupo de
+  origem e texto puro, quebrado em até 3 linhas;
 - `RESET` volta à tela inicial; `VICTORY`/`DEFEAT` mostram a tela final
   (`#` volta ao menu).
 
@@ -110,6 +114,8 @@ meio de uma partida standalone):
 | `Jogo.*`                    | máquina de estados do jogo (sem `delay`)      |
 | `Rede.*`                    | Wi-Fi + MQTT com a Central                    |
 | `Log.h`                     | logs no Monitor Serial (115200 baud)          |
+| `testes/`                   | teste da lógica no PC e Central simulada      |
+| `docs/circuito.svg`         | esquema de ligação                            |
 
 Os logs (estado do jogo, teclas, Wi-Fi, MQTT enviado/recebido) aparecem no
 Monitor Serial a 115200 baud. Para desligar: `LOGS_ATIVOS = false` em

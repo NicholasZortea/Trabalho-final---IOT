@@ -91,6 +91,44 @@ void escreverQuebrado(uint16_t y, const char* texto, uint8_t maxLinhas) {
   }
 }
 
+// Dica do Grupo 5 (canhão/radar): "R1|<id><E|A><xx><yy>|...", com x e y em %
+// (00-99) do quadrado que envolve o radar deles; E = inimigo, A = aliado.
+// Desenha um radar pequeno à direita do painel. false se o formato não bate.
+bool desenharRadarG5(uint16_t yTexto, const char* conteudo) {
+  if (strncmp(conteudo, "R1", 2) != 0 || (conteudo[2] != '|' && conteudo[2] != '\0')) {
+    return false;
+  }
+  constexpr int16_t R  = 22;
+  constexpr int16_t CX = LARGURA - MARGEM - R;
+  constexpr int16_t CY = Y_PAINEL_DICA + 2 + R;
+  constexpr uint16_t COR_GRADE = 0x7BEF;  // cinza
+  tft.drawFastHLine(CX - R, CY, 2 * R + 1, COR_GRADE);
+  tft.drawFastVLine(CX, CY - R, 2 * R + 1, COR_GRADE);
+  tft.drawCircle(CX, CY, R, COR_TEXTO);
+
+  for (const char* p = conteudo; (p = strchr(p, '|')) != nullptr;) {
+    const char* q = ++p;
+    while (isdigit((unsigned char)*q)) q++;  // id do alvo (1 ou 2 dígitos)
+    if (q == p || (*q != 'E' && *q != 'A')) continue;
+    const bool inimigo = *q++ == 'E';
+    if (!isdigit((unsigned char)q[0]) || !isdigit((unsigned char)q[1]) ||
+        !isdigit((unsigned char)q[2]) || !isdigit((unsigned char)q[3]) ||
+        (q[4] != '|' && q[4] != '\0')) continue;
+    const int16_t x = CX - R + ((q[0] - '0') * 10 + (q[1] - '0')) * 2 * R / 99;
+    const int16_t y = CY - R + ((q[2] - '0') * 10 + (q[3] - '0')) * 2 * R / 99;
+    if (inimigo) tft.drawCircle(x, y, 2, ST77XX_RED);
+    else         tft.fillCircle(x, y, 2, ST77XX_CYAN);
+  }
+
+  escrever(MARGEM, yTexto, 1, "Radar do canhao:");
+  tft.setTextColor(ST77XX_RED, corFundoAtual);
+  escrever(MARGEM, yTexto + 12, 1, "o inimigo");
+  tft.setTextColor(ST77XX_CYAN, corFundoAtual);
+  escrever(MARGEM, yTexto + 24, 1, "* aliado");
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
+  return true;
+}
+
 void desenharRodape(uint32_t pontos) {
   char texto[24];
   snprintf(texto, sizeof(texto), "Pontos: %lu", (unsigned long)pontos);
@@ -167,19 +205,7 @@ void dica(uint8_t origem, const char* conteudo) {
   escrever(MARGEM, Y_PAINEL_DICA, 1, titulo);
   tft.setTextColor(COR_TEXTO, corFundoAtual);
 
-  if (origem == 2) {
-    // Grupo 2 (Senha Quimica): payload "Soma digitos: <n>", a soma dos
-    // 4 digitos da senha. Mostra o numero grande para conferir o palpite.
-    const char* valor = strchr(conteudo, ':');
-    if (valor) {
-      valor++;
-      while (*valor == ' ') valor++;
-      escrever(MARGEM, Y_TEXTO, 1, "Soma dos digitos da senha:");
-      escrever(MARGEM, Y_TEXTO + ALTURA_CARACTERE + 4, 3, valor);
-      return;
-    }
-  }
-  // Outros grupos (ou formato inesperado): texto puro, até 3 linhas
+  if (origem == 5 && desenharRadarG5(Y_TEXTO, conteudo)) return;
   escreverQuebrado(Y_TEXTO, conteudo, 3);
 }
 
