@@ -17,6 +17,7 @@ void Jogo::atualizar(uint32_t agora) {
   switch (estado_) {
     case Estado::AGUARDANDO_VEZ:
       if (rede::minhaVez()) novaRodada(agora);
+      else                  atualizarEspera(agora);
       break;
 
     case Estado::DIGITANDO:
@@ -35,7 +36,10 @@ void Jogo::atualizar(uint32_t agora) {
       break;
 
     case Estado::RODADA_VENCIDA:
-      if (modoCentral_) break;  // SOLVED é um por partida: fica desarmado
+      if (modoCentral_) {  // SOLVED é um por partida: fica desarmado
+        atualizarEspera(agora);
+        break;
+      }
       if (esperou(agora, config::TEMPO_RESULTADO_MS)) {
         nivel_++;
         novaRodada(agora);
@@ -65,6 +69,12 @@ void Jogo::tratarTecla(char tecla, uint32_t agora) {
       if (tecla == config::TECLA_CONFIRMAR) irParaMenu(agora);
       break;
 
+    case Estado::AGUARDANDO_VEZ:
+    case Estado::RODADA_VENCIDA:
+      // Fora da vez só a tecla de dica funciona: mostra a última de novo
+      if (emEspera() && tecla == config::TECLA_DICA && origemDica_) mostrarDica(agora);
+      break;
+
     case Estado::DIGITANDO:
       if      (tecla == config::TECLA_LIMPAR) limparEntrada();
       else if (tecla == config::TECLA_APAGAR) apagarUltimoDigito();
@@ -91,8 +101,9 @@ void Jogo::novaPartida(uint32_t agora, bool central) {
   LOG("Nova partida (%s)", central ? "Central" : "standalone");
   modoCentral_ = central;
   if (central) {  // dicas da partida anterior não valem mais
-    origemDica_  = 0;
-    dicaEnviada_ = false;
+    origemDica_     = 0;
+    dicaEnviada_    = false;
+    qtdPosicoesG6_  = 0;
   }
   nivel_  = 1;
   vidas_  = config::VIDAS_INICIAIS;
@@ -194,9 +205,10 @@ void Jogo::sincronizarComCentral(uint32_t agora) {
   if (rede::novaDica(origem, conteudo)) {
     origemDica_ = origem;
     strlcpy(conteudoDica_, conteudo, sizeof(conteudoDica_));
+    if (origem == 6) guardarPosicaoG6(conteudo);
     if (modoCentral_) {
-      if (naMinhaRodada())                     desenharRodapeCentral();
-      else if (estado_ != Estado::FIM_DE_JOGO) mostrarEspera();
+      if (naMinhaRodada()) desenharRodapeCentral();
+      else if (emEspera()) mostrarDica(agora);
     }
   }
 
@@ -236,23 +248,80 @@ void Jogo::montarNossaDica(char* destino, size_t tamanho) const {
   snprintf(destino, tamanho, "Soma digitos: %u", soma);
 }
 
-void Jogo::mostrarEspera() {
-  if (estado_ == Estado::RODADA_VENCIDA) {
-    tela::aviso("DESARMADO!", "Aguarde a equipe", nullptr, tela::COR_ACERTO);
-  } else {
-    tela::aviso("AGUARDE", "Vez de outro grupo", nullptr, tela::COR_NORMAL);
+// Igual ao case 6 do exemplo: sem espaços, maiúscula, ignora repetidas
+void Jogo::guardarPosicaoG6(const char* conteudo) {
+  char posicao[tela::TAMANHO_POSICAO_G6];
+  size_t n = 0;
+  for (const char* p = conteudo; *p && n < sizeof(posicao) - 1; p++) {
+    if (!isspace((unsigned char)*p)) posicao[n++] = toupper((unsigned char)*p);
   }
-  if (origemDica_) tela::dica(origemDica_, conteudoDica_);
-  desenharRodapeCentral();
+  posicao[n] = '\0';
+  if (n == 0 || qtdPosicoesG6_ >= tela::MAX_POSICOES_G6) return;
+  for (uint8_t i = 0; i < qtdPosicoesG6_; i++) {
+    if (strcmp(posicoesG6_[i], posicao) == 0) return;
+  }
+  strlcpy(posicoesG6_[qtdPosicoesG6_++], posicao, sizeof(posicao));
+}
+
+// Texto curto da última dica, para as linhas de resumo
+void Jogo::textoDica(char* destino, size_t tamanho) const {
+  if (origemDica_ == 6) {  // todas as bombas, não só a última
+    strlcpy(destino, "bombas em", tamanho);
+    for (uint8_t i = 0; i < qtdPosicoesG6_; i++) {
+      strlcat(destino, " ", tamanho);
+      strlcat(destino, posicoesG6_[i], tamanho);
+    }
+  } else if (origemDica_ == 5) {  // o texto do radar não se lê; só o desenho
+    strlcpy(destino, "radar do canhao", tamanho);
+  } else {
+    strlcpy(destino, conteudoDica_, tamanho);
+  }
+}
+
+bool Jogo::emEspera() const {
+  return modoCentral_ &&
+         (estado_ == Estado::AGUARDANDO_VEZ || estado_ == Estado::RODADA_VENCIDA);
+}
+
+tela::Bomba Jogo::dadosBomba() const {
+  return {rede::serial(), rede::moduloAtivo(), rede::tempoCentral(),
+          rede::errosBomba(), rede::acertosBomba(), rede::totalModulos()};
+}
+
+// Fora da vez: fecha a dica depois de TEMPO_DICA_MS e mantém a bomba em dia
+void Jogo::atualizarEspera(uint32_t agora) {
+  if (dicaNaTela_) {
+    if (agora - inicioDicaNaTelaMs_ >= config::TEMPO_DICA_MS) mostrarEspera();
+    return;
+  }
+  tela::dadosBomba(dadosBomba());
+}
+
+void Jogo::mostrarEspera() {
+  dicaNaTela_ = false;
+  char resumo[72] = "";
+  if (origemDica_) textoDica(resumo, sizeof(resumo));
+  tela::bomba(dadosBomba(), estado_ == Estado::RODADA_VENCIDA, origemDica_, resumo);
+}
+
+// Dica em tela cheia, como o drawDica() do exemplo da Central
+void Jogo::mostrarDica(uint32_t agora) {
+  dicaNaTela_ = true;
+  inicioDicaNaTelaMs_ = agora;
+  if      (origemDica_ == 5) tela::dicaRadarG5(conteudoDica_);
+  else if (origemDica_ == 6) tela::dicaLabirintoG6(posicoesG6_, qtdPosicoesG6_);
+  else                       tela::dicaRecebida(origemDica_, conteudoDica_);
 }
 
 void Jogo::desenharRodapeCentral() {
   char serial[12];
   snprintf(serial, sizeof(serial), "SN: %s", rede::serial());
-  // Na nossa vez a dica cabe só resumida aqui; fora dela o painel mostra tudo
+  // Na nossa vez a dica cabe só resumida aqui
   char resumo[72] = "";
   if (origemDica_ && naMinhaRodada()) {
-    snprintf(resumo, sizeof(resumo), "G%u: %s", (unsigned)origemDica_, conteudoDica_);
+    char texto[64];
+    textoDica(texto, sizeof(texto));
+    snprintf(resumo, sizeof(resumo), "G%u: %s", (unsigned)origemDica_, texto);
   }
   tela::rodape(resumo, serial);
 }

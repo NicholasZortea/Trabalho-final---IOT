@@ -24,9 +24,11 @@
 //   - na nossa vez, TECLA_DICA envia nossa dica (soma dos dígitos da senha)
 //     para a Central sortear quem recebe; uma vez por partida. A tela só
 //     confirma o envio, sem mostrar a dica. No standalone não envia nada;
-//   - fora da vez (antes dela ou depois do SOLVED) a tela mostra a última
-//     dica recebida inteira; na vez, ela fica resumida no rodapé, ao lado
-//     do serial (outros grupos podem precisar ler a dica).
+//   - fora da vez (antes dela ou depois do SOLVED) a tela é a da bomba,
+//     igual à do exemplo da Central (serial, grupo da vez, relógio, erros,
+//     progresso). Dica nova aparece em tela cheia por TEMPO_DICA_MS e depois
+//     fica resumida na tela da bomba; TECLA_DICA mostra de novo. Na vez, a
+//     dica fica resumida no rodapé, ao lado do serial.
 // =============================================================================
 #pragma once
 
@@ -71,7 +73,13 @@ class Jogo {
   void encerrarPartidaCentral(bool vitoria, uint32_t agora);
   void enviarNossaDica();
   void montarNossaDica(char* destino, size_t tamanho) const;
+  void guardarPosicaoG6(const char* conteudo);
+  void textoDica(char* destino, size_t tamanho) const;  // resumo da última dica
+  bool emEspera() const;  // fora da vez no modo Central (antes ou depois do SOLVED)
+  void atualizarEspera(uint32_t agora);
   void mostrarEspera();
+  void mostrarDica(uint32_t agora);
+  tela::Bomba dadosBomba() const;
   void desenharRodapeCentral();
   bool naMinhaRodada() const;  // digitando, conferindo ou bloqueado
 
@@ -106,6 +114,11 @@ class Jogo {
   uint8_t origemDica_ = 0;         // 0 = nenhuma dica recebida nesta partida
   char    conteudoDica_[128] = "";  // mesmo tamanho do buffer em Rede.cpp
   bool    dicaEnviada_ = false;    // nossa dica sai só uma vez por partida
+  // Labirinto (G6) manda uma posição de bomba por dica; guarda até 3 por partida
+  char    posicoesG6_[tela::MAX_POSICOES_G6][tela::TAMANHO_POSICAO_G6] = {};
+  uint8_t qtdPosicoesG6_ = 0;
+  bool     dicaNaTela_ = false;  // tela cheia da dica aberta (fora da vez)
+  uint32_t inicioDicaNaTelaMs_ = 0;
 
   uint8_t  nivel_ = 1;
   uint8_t  vidas_ = config::VIDAS_INICIAIS;

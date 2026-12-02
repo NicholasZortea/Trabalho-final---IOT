@@ -72,6 +72,9 @@ Wi-Fi, broker e ID do módulo (`2`) ficam em `Config.h`.
 | `jogo/modulo/ativo`          | assina   | grupo da vez                         |
 | `jogo/serial`                | assina   | serial da bomba (`LL-DD`)            |
 | `jogo/tempo`                 | assina   | segundos restantes                   |
+| `jogo/erros`                 | assina   | strikes da equipe (tela da bomba)    |
+| `jogo/acertos`               | assina   | módulos resolvidos (tela da bomba)   |
+| `jogo/total`                 | assina   | módulos na partida (tela da bomba)   |
 | `jogo/modulo/2/dica/+`       | assina   | dicas recebidas de outros grupos     |
 
 Sem rede o jogo continua funcionando; a reconexão é tentada a cada 5 s.
@@ -81,8 +84,13 @@ Sem rede o jogo continua funcionando; a reconexão é tentada a cada 5 s.
 Quando a Central publica `START`, o módulo entra no modo Central (mesmo no
 meio de uma partida standalone):
 
-- o teclado só funciona quando `jogo/modulo/ativo` é `2`; fora da vez a tela
-  mostra **AGUARDE**;
+- o teclado só funciona quando `jogo/modulo/ativo` é `2`;
+- fora da vez (antes dela ou depois do `SOLVED`) a tela é a **da bomba**,
+  igual à do exemplo da Central (`drawRunning()` de
+  `exemplos/exemplo_modulo.ino`): serial e grupo da vez no topo, relógio
+  `MM:SS` grande (vermelho no último minuto), `ERROS: X X _` e módulos
+  resolvidos/total embaixo. A mais que o exemplo, mostra nossa situação
+  (`AGUARDE` ou `G2 DESARMADO!`) e o resumo da última dica;
 - o tempo mostrado é o de `jogo/tempo`; quem encerra a partida é a Central;
 - acertar a senha publica `SOLVED` e o módulo fica desarmado (uma rodada só);
 - errar publica `ERROR` e trava o teclado por 3 s; a derrota vem da Central
@@ -93,11 +101,14 @@ meio de uma partida standalone):
 - ao apertar `A`, a tela só confirma (`Dica enviada!`, `Dica ja enviada`,
   `Sem conexao!`); a dica em si não aparece no nosso display. No standalone
   a tecla mostra `Sem Central` e não envia nada;
-- fora da vez (antes dela ou depois do `SOLVED`), a tela mostra a última dica
-  recebida inteira, com o grupo de origem. Na nossa vez ela aparece resumida
-  na linha de baixo (`G4: ...`), ao lado do serial da bomba (`SN: B4-92`);
-- quem mostra a dica recebida é `tela::dica()` em `Tela.cpp`: grupo de
-  origem e texto puro, quebrado em até 3 linhas;
+- dica recebida fora da vez aparece em **tela cheia por 20 s**, como no
+  `drawDica()` do exemplo, e depois volta a tela da bomba (com o resumo).
+  Fora da vez, `A` mostra a última dica de novo. Na nossa vez ela aparece
+  resumida na linha de baixo (`G4: ...`), ao lado do serial (`SN: B4-92`);
+- telas de dica (`Tela.cpp`): radar do G5 (`tela::dicaRadarG5()`),
+  posições das bombas do labirinto do G6 (`tela::dicaLabirintoG6()`, guarda
+  até 3 por partida, resumo `bombas em B4 C2`) e, para os outros grupos,
+  `tela::dicaRecebida()` (`DICA RECEBIDA`, grupo de origem e o texto);
 - `RESET` volta à tela inicial; `VICTORY`/`DEFEAT` mostram a tela final
   (`#` volta ao menu).
 

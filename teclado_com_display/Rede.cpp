@@ -19,6 +19,10 @@ char idCliente[16];
 
 rede::EstadoPartida estado = rede::EstadoPartida::ESPERA;
 bool     vez        = false;
+uint8_t  ativo      = 0;  // jogo/modulo/ativo (0 = ninguém)
+uint8_t  erros      = 0;  // jogo/erros
+uint8_t  acertos    = 0;  // jogo/acertos
+uint8_t  total      = 0;  // jogo/total
 bool     resolvido  = false;
 char     serialBomba[8] = "-----";
 uint16_t tempo      = 0;
@@ -54,6 +58,8 @@ void aoReceber(char* topico, byte* payload, unsigned int tamanho) {
       vez       = false;
       resolvido = false;
       temDica   = false;
+      erros     = 0;
+      acertos   = 0;
     } else if (strcmp(msg, "VICTORY") == 0) {
       estado = rede::EstadoPartida::VITORIA;
       vez    = false;
@@ -62,11 +68,18 @@ void aoReceber(char* topico, byte* payload, unsigned int tamanho) {
       vez    = false;
     }
   } else if (strcmp(topico, "jogo/modulo/ativo") == 0) {
-    vez = atoi(msg) == config::MODULO_ID;
+    ativo = atoi(msg);
+    vez   = ativo == config::MODULO_ID;
   } else if (strcmp(topico, "jogo/serial") == 0) {
     strlcpy(serialBomba, msg, sizeof(serialBomba));
   } else if (strcmp(topico, "jogo/tempo") == 0) {
     tempo = atoi(msg);
+  } else if (strcmp(topico, "jogo/erros") == 0) {
+    erros = atoi(msg);
+  } else if (strcmp(topico, "jogo/acertos") == 0) {
+    acertos = atoi(msg);
+  } else if (strcmp(topico, "jogo/total") == 0) {
+    total = atoi(msg);
   } else {
     // jogo/modulo/<ID>/dica/<ORIGEM>
     const size_t n = strlen(prefixoDica);
@@ -98,6 +111,9 @@ void conectarMqtt() {
   mqtt.subscribe("jogo/estado");
   mqtt.subscribe("jogo/modulo/ativo");
   mqtt.subscribe("jogo/tempo");
+  mqtt.subscribe("jogo/erros");
+  mqtt.subscribe("jogo/acertos");
+  mqtt.subscribe("jogo/total");
   mqtt.subscribe(assinaturaDica);
 }
 
@@ -149,6 +165,10 @@ EstadoPartida estadoPartida() { return estado; }
 bool          minhaVez()      { return vez; }
 const char*   serial()        { return serialBomba; }
 uint16_t      tempoCentral()  { return tempo; }
+uint8_t       moduloAtivo()   { return ativo; }
+uint8_t       errosBomba()    { return erros; }
+uint8_t       acertosBomba()  { return acertos; }
+uint8_t       totalModulos()  { return total; }
 
 bool novaDica(uint8_t& origem, const char*& conteudo) {
   if (!temDica) return false;

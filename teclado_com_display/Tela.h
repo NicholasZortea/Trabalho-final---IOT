@@ -7,8 +7,9 @@
 //    y=86  senha sendo digitada
 //    y=124 pontuação (no modo Central: última dica recebida + serial)
 //
-//  Fora da vez (modo Central), aviso() ocupa o topo e dica() desenha a
-//  dica recebida inteira em y=72.
+//  Fora da vez (modo Central), bomba() mostra a tela de espera igual à do
+//  exemplo da Central (serial, módulo atual, relógio, erros, progresso), e
+//  as dicas recebidas aparecem em tela cheia por um tempo.
 // =============================================================================
 #pragma once
 
@@ -43,9 +44,35 @@ void tempo(uint16_t segundosRestantes);
 void entrada(const char* digitado);
 void mensagem(const char* texto);
 
-// Painel da dica recebida (y=72 a 118), abaixo do detalhe de aviso().
-// Mostra o grupo de origem e o texto da dica, quebrado em até 3 linhas.
-void dica(uint8_t origem, const char* conteudo);
+// Tela de espera da bomba, igual ao drawRunning()/updateRunningData() do
+// exemplo da Central (exemplos/exemplo_modulo.ino, KTNE-ESP32):
+//   y=6   SN: <serial>            ATUAL: G<n>
+//   y=30          MM:SS  (vermelho no último minuto)
+//   y=84  nossa situação (aguarde / desarmado)   <- não tem no exemplo
+//   y=96  resumo da última dica                  <- não tem no exemplo
+//   y=108 ERROS: X X _                    acertos/total
+struct Bomba {
+  const char* serial;
+  uint8_t  ativo;     // grupo da vez (0 = ninguém)
+  uint16_t segundos;  // tempo restante
+  uint8_t  erros;
+  uint8_t  acertos;
+  uint8_t  total;
+};
+// Desenha a tela inteira (origemDica 0 = sem dica para resumir).
+void bomba(const Bomba& dados, bool desarmado, uint8_t origemDica, const char* dica);
+// Atualiza só os dados que mudaram desde o último desenho; chamar a cada loop.
+void dadosBomba(const Bomba& dados);
+
+// Tela cheia de uma dica sem desenho próprio (default do drawDica() do exemplo).
+void dicaRecebida(uint8_t origem, const char* conteudo);
+
+// Telas cheias das dicas dos grupos 5 e 6, iguais às do drawDica() de
+// exemplos/exemplo_modulo.ino (repo KTNE-ESP32 da Central).
+constexpr uint8_t TAMANHO_POSICAO_G6 = 8;  // ex.: "B4" + folga
+constexpr uint8_t MAX_POSICOES_G6    = 3;
+void dicaRadarG5(const char* conteudo);
+void dicaLabirintoG6(const char posicoes[][TAMANHO_POSICAO_G6], uint8_t quantidade);
 
 // Reescreve a linha de baixo: texto à esquerda (cortado se não couber) e
 // texto à direita, alinhado na borda.

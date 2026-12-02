@@ -14,6 +14,7 @@ constexpr uint8_t  VIDAS_INICIAIS       = 3;
 constexpr uint32_t BLOQUEIO_MS          = 3000;  // teclado travado após errar
 constexpr uint32_t PAUSA_CONFERENCIA_MS = 400;   // pausa antes de conferir a senha
 constexpr uint32_t TEMPO_RESULTADO_MS   = 2500;  // tempo da tela de acerto/tempo esgotado
+constexpr uint32_t TEMPO_DICA_MS        = 20000; // dica em tela cheia fora da vez (como no exemplo)
 
 // --- Tempo por rodada (diminui a cada nível) ---------------------------------
 constexpr uint16_t TEMPO_RODADA_INICIAL_S    = 60;

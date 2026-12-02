@@ -3,8 +3,8 @@
 //  https://github.com/GroosL/KTNE-ESP32).
 //
 //  Ao conectar: publica ONLINE (retain) em jogo/modulo/<ID>/status, com LWT
-//  OFFLINE, e assina jogo/estado, jogo/serial, jogo/modulo/ativo, jogo/tempo
-//  e jogo/modulo/<ID>/dica/+.
+//  OFFLINE, e assina jogo/estado, jogo/serial, jogo/modulo/ativo, jogo/tempo,
+//  jogo/erros, jogo/acertos, jogo/total e jogo/modulo/<ID>/dica/+.
 //
 //  Nada aqui usa delay() em loop: se a rede cair, o jogo continua rodando e a
 //  reconexão é tentada a cada config::INTERVALO_RECONEXAO_MS.
@@ -26,6 +26,11 @@ EstadoPartida estadoPartida();
 bool          minhaVez();          // jogo/modulo/ativo == config::MODULO_ID
 const char*   serial();            // "-----" até a Central mandar um
 uint16_t      tempoCentral();      // segundos restantes (0 se a Central não mandar)
+// Dados da bomba para a tela de espera (zerados no RESET)
+uint8_t       moduloAtivo();       // grupo da vez (0 = ninguém)
+uint8_t       errosBomba();        // strikes da equipe (0 a 3)
+uint8_t       acertosBomba();      // módulos já resolvidos
+uint8_t       totalModulos();      // módulos na partida
 
 // true uma vez por dica recebida; preenche quem mandou e o conteúdo.
 bool novaDica(uint8_t& origem, const char*& conteudo);

@@ -18,7 +18,6 @@ constexpr uint16_t Y_DICAS    = 30;
 constexpr uint16_t Y_MENSAGEM = 62;
 constexpr uint16_t Y_ENTRADA  = 86;
 constexpr uint16_t Y_RODAPE   = 124;
-constexpr uint16_t Y_PAINEL_DICA = 72;  // abaixo do detalhe de aviso()
 
 constexpr uint8_t LARGURA_CARACTERE = 6;  // fonte padrão no tamanho 1
 constexpr uint8_t ALTURA_CARACTERE  = 8;
@@ -32,6 +31,19 @@ constexpr uint16_t ALERTA_TEMPO_S = 10;
 constexpr uint16_t COR_TEXTO     = ST77XX_WHITE;
 constexpr uint16_t COR_VIDA      = ST77XX_RED;
 constexpr uint16_t COR_VIDA_VAZIA = 0x4208;  // cinza
+constexpr uint16_t COR_CINZA_ESCURO = 0x7BEF;  // TFT_DARKGREY do TFT_eSPI
+constexpr uint16_t COR_CINZA_CLARO  = 0xD69A;  // TFT_LIGHTGREY do TFT_eSPI
+constexpr uint16_t COR_LARANJA      = 0xFDA0;  // TFT_ORANGE do TFT_eSPI
+
+// Tela da bomba (espera), mesma disposição do drawRunning() do exemplo
+constexpr uint8_t  MAX_ERROS_BOMBA   = 3;      // a Central explode no 3º strike
+constexpr uint16_t ALERTA_BOMBA_S    = 60;     // relógio fica vermelho
+constexpr uint16_t Y_BOMBA_TOPO      = 6;      // serial e módulo atual
+constexpr uint16_t Y_BOMBA_RELOGIO   = 30;     // MM:SS, tamanho 6 (48 px)
+constexpr uint16_t Y_BOMBA_SITUACAO  = 84;     // nossa situação (aguarde/desarmado)
+constexpr uint16_t Y_BOMBA_DICA      = 96;     // resumo da última dica
+constexpr uint16_t Y_BOMBA_BASE      = 108;    // erros e progresso
+constexpr uint16_t X_BOMBA_MARCAS    = 88;     // "X X _" logo depois de "ERROS:"
 
 Adafruit_ST7789 tft(config::PINO_TFT_CS, config::PINO_TFT_DC, config::PINO_TFT_RST);
 uint16_t corFundoAtual = COR_NORMAL;
@@ -46,6 +58,12 @@ void escrever(uint16_t x, uint16_t y, uint8_t tamanho, const char* texto) {
   tft.setTextSize(tamanho);
   tft.setCursor(x, y);
   tft.print(texto);
+}
+
+// Centralizado na largura da tela; y é o topo do texto.
+void escreverCentro(uint16_t y, uint8_t tamanho, const char* texto) {
+  const uint16_t largura = strlen(texto) * LARGURA_CARACTERE * tamanho;
+  escrever(largura < LARGURA ? (LARGURA - largura) / 2 : 0, y, tamanho, texto);
 }
 
 void desenharVidas(uint8_t vidas) {
@@ -72,61 +90,86 @@ void desenharDicas(const Desafio& desafio) {
   }
 }
 
-// Escreve no tamanho 1 quebrando em linhas (de preferência nos espaços).
-void escreverQuebrado(uint16_t y, const char* texto, uint8_t maxLinhas) {
-  constexpr size_t POR_LINHA = (LARGURA - 2 * MARGEM) / LARGURA_CARACTERE;
-  char linha[POR_LINHA + 1];
+// Escreve quebrando em linhas (de preferência nos espaços).
+void escreverQuebrado(uint16_t y, const char* texto, uint8_t maxLinhas,
+                      uint8_t tamanho = 1) {
+  constexpr size_t MAX_POR_LINHA = (LARGURA - 2 * MARGEM) / LARGURA_CARACTERE;
+  const size_t porLinha = MAX_POR_LINHA / tamanho;
+  char linha[MAX_POR_LINHA + 1];
   for (uint8_t l = 0; l < maxLinhas && *texto; l++) {
     size_t n = strlen(texto);
-    if (n > POR_LINHA) {
-      size_t corte = POR_LINHA;
+    if (n > porLinha) {
+      size_t corte = porLinha;
       while (corte > 0 && texto[corte] != ' ') corte--;
-      n = corte > 0 ? corte : POR_LINHA;  // palavra maior que a linha: corta
+      n = corte > 0 ? corte : porLinha;  // palavra maior que a linha: corta
     }
     memcpy(linha, texto, n);
     linha[n] = '\0';
-    escrever(MARGEM, y + l * (ALTURA_CARACTERE + 2), 1, linha);
+    escrever(MARGEM, y + l * (ALTURA_CARACTERE + 2) * tamanho, tamanho, linha);
     texto += n;
     while (*texto == ' ') texto++;
   }
 }
 
-// Dica do Grupo 5 (canhão/radar): "R1|<id><E|A><xx><yy>|...", com x e y em %
-// (00-99) do quadrado que envolve o radar deles; E = inimigo, A = aliado.
-// Desenha um radar pequeno à direita do painel. false se o formato não bate.
-bool desenharRadarG5(uint16_t yTexto, const char* conteudo) {
-  if (strncmp(conteudo, "R1", 2) != 0 || (conteudo[2] != '|' && conteudo[2] != '\0')) {
-    return false;
-  }
-  constexpr int16_t R  = 22;
-  constexpr int16_t CX = LARGURA - MARGEM - R;
-  constexpr int16_t CY = Y_PAINEL_DICA + 2 + R;
-  constexpr uint16_t COR_GRADE = 0x7BEF;  // cinza
-  tft.drawFastHLine(CX - R, CY, 2 * R + 1, COR_GRADE);
-  tft.drawFastVLine(CX, CY - R, 2 * R + 1, COR_GRADE);
-  tft.drawCircle(CX, CY, R, COR_TEXTO);
+void escreverDireita(uint16_t xFim, uint16_t y, uint8_t tamanho, const char* texto) {
+  const uint16_t largura = strlen(texto) * LARGURA_CARACTERE * tamanho;
+  escrever(largura < xFim ? xFim - largura : 0, y, tamanho, texto);
+}
 
-  for (const char* p = conteudo; (p = strchr(p, '|')) != nullptr;) {
-    const char* q = ++p;
-    while (isdigit((unsigned char)*q)) q++;  // id do alvo (1 ou 2 dígitos)
-    if (q == p || (*q != 'E' && *q != 'A')) continue;
-    const bool inimigo = *q++ == 'E';
-    if (!isdigit((unsigned char)q[0]) || !isdigit((unsigned char)q[1]) ||
-        !isdigit((unsigned char)q[2]) || !isdigit((unsigned char)q[3]) ||
-        (q[4] != '|' && q[4] != '\0')) continue;
-    const int16_t x = CX - R + ((q[0] - '0') * 10 + (q[1] - '0')) * 2 * R / 99;
-    const int16_t y = CY - R + ((q[2] - '0') * 10 + (q[3] - '0')) * 2 * R / 99;
-    if (inimigo) tft.drawCircle(x, y, 2, ST77XX_RED);
-    else         tft.fillCircle(x, y, 2, ST77XX_CYAN);
-  }
+// O que está desenhado na tela da bomba, para só redesenhar o que mudou
+struct BombaNaTela {
+  bool     valida = false;
+  char     serial[8] = "";
+  uint8_t  ativo = 0;
+  uint16_t segundos = 0;
+  uint8_t  erros = 0;
+  uint8_t  acertos = 0;
+  uint8_t  total = 0;
+} bombaNaTela;
 
-  escrever(MARGEM, yTexto, 1, "Radar do canhao:");
-  tft.setTextColor(ST77XX_RED, corFundoAtual);
-  escrever(MARGEM, yTexto + 12, 1, "o inimigo");
-  tft.setTextColor(ST77XX_CYAN, corFundoAtual);
-  escrever(MARGEM, yTexto + 24, 1, "* aliado");
+void desenharTopoBomba(const Bomba& b) {
+  char texto[16];
+  tft.fillRect(0, Y_BOMBA_TOPO - 2, LARGURA, 2 * ALTURA_CARACTERE + 4, corFundoAtual);
+  snprintf(texto, sizeof(texto), "SN: %s", b.serial);
+  tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
+  escrever(MARGEM, Y_BOMBA_TOPO, 2, texto);
+
+  if (b.ativo > 0) snprintf(texto, sizeof(texto), "ATUAL: G%u", (unsigned)b.ativo);
+  else             strlcpy(texto, "ATUAL: --", sizeof(texto));
+  tft.setTextColor(COR_LARANJA, corFundoAtual);
+  escreverDireita(LARGURA - MARGEM, Y_BOMBA_TOPO, 2, texto);
   tft.setTextColor(COR_TEXTO, corFundoAtual);
-  return true;
+}
+
+void desenharRelogioBomba(uint16_t segundos) {
+  char texto[8];
+  snprintf(texto, sizeof(texto), "%02u:%02u", (unsigned)(segundos / 60) % 100,
+           (unsigned)(segundos % 60));
+  tft.setTextColor(segundos <= ALERTA_BOMBA_S ? ST77XX_RED : COR_TEXTO, corFundoAtual);
+  escreverCentro(Y_BOMBA_RELOGIO, 6, texto);  // largura fixa: sobrescreve o anterior
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
+}
+
+void desenharErrosBomba(uint8_t erros) {
+  tft.fillRect(X_BOMBA_MARCAS, Y_BOMBA_BASE, 6 * 2 * LARGURA_CARACTERE, 2 * ALTURA_CARACTERE,
+               corFundoAtual);
+  tft.setTextSize(2);
+  tft.setCursor(X_BOMBA_MARCAS, Y_BOMBA_BASE);
+  for (uint8_t i = 0; i < MAX_ERROS_BOMBA; i++) {
+    tft.setTextColor(i < erros ? ST77XX_RED : COR_CINZA_ESCURO, corFundoAtual);
+    tft.print(i < erros ? "X " : "_ ");
+  }
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
+}
+
+void desenharProgressoBomba(uint8_t acertos, uint8_t total) {
+  constexpr uint16_t X_INICIO = X_BOMBA_MARCAS + 6 * 2 * LARGURA_CARACTERE;
+  tft.fillRect(X_INICIO, Y_BOMBA_BASE, LARGURA - X_INICIO, 2 * ALTURA_CARACTERE, corFundoAtual);
+  char texto[12];
+  snprintf(texto, sizeof(texto), "%u/%u", (unsigned)acertos, (unsigned)total);
+  tft.setTextColor(ST77XX_CYAN, corFundoAtual);
+  escreverDireita(LARGURA - MARGEM, Y_BOMBA_BASE, 2, texto);
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
 }
 
 void desenharRodape(uint32_t pontos) {
@@ -194,19 +237,166 @@ void mensagem(const char* texto) {
   escrever(MARGEM, Y_MENSAGEM, 2, texto);
 }
 
-void dica(uint8_t origem, const char* conteudo) {
-  constexpr uint16_t ALTURA_PAINEL = Y_RODAPE - Y_PAINEL_DICA - 4;
-  constexpr uint16_t Y_TEXTO       = Y_PAINEL_DICA + ALTURA_CARACTERE + 4;
-  tft.fillRect(0, Y_PAINEL_DICA, LARGURA, ALTURA_PAINEL, corFundoAtual);
+void bomba(const Bomba& dados, bool desarmado, uint8_t origemDica, const char* dica) {
+  limpar(COR_NORMAL);
+  bombaNaTela.valida = false;  // força o desenho de todos os dados
+  dadosBomba(dados);
 
-  char titulo[24];
-  snprintf(titulo, sizeof(titulo), "Dica do Grupo %u:", (unsigned)origem);
-  tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
-  escrever(MARGEM, Y_PAINEL_DICA, 1, titulo);
+  // Nossa situação (o exemplo não tem; substitui a antiga tela AGUARDE)
+  if (desarmado) {
+    tft.setTextColor(ST77XX_GREEN, corFundoAtual);
+    escreverCentro(Y_BOMBA_SITUACAO, 1, "G2 DESARMADO! Aguarde a equipe");
+  } else {
+    tft.setTextColor(COR_CINZA_CLARO, corFundoAtual);
+    escreverCentro(Y_BOMBA_SITUACAO, 1, "AGUARDE: vez de outro grupo");
+  }
+
+  // Resumo da última dica (a tela cheia dela some depois de um tempo)
+  if (origemDica) {
+    char resumo[64];
+    snprintf(resumo, sizeof(resumo), "Dica G%u (A mostra): %s", (unsigned)origemDica, dica);
+    resumo[(LARGURA - 2 * MARGEM) / LARGURA_CARACTERE] = '\0';  // uma linha só
+    tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
+    escrever(MARGEM, Y_BOMBA_DICA, 1, resumo);
+  }
+
   tft.setTextColor(COR_TEXTO, corFundoAtual);
+  escrever(10, Y_BOMBA_BASE, 2, "ERROS:");
+}
 
-  if (origem == 5 && desenharRadarG5(Y_TEXTO, conteudo)) return;
-  escreverQuebrado(Y_TEXTO, conteudo, 3);
+void dadosBomba(const Bomba& b) {
+  BombaNaTela& t = bombaNaTela;
+  if (!t.valida || strcmp(t.serial, b.serial) != 0 || t.ativo != b.ativo) {
+    desenharTopoBomba(b);
+  }
+  if (!t.valida || t.segundos != b.segundos) desenharRelogioBomba(b.segundos);
+  if (!t.valida || t.erros != b.erros)       desenharErrosBomba(b.erros);
+  if (!t.valida || t.acertos != b.acertos || t.total != b.total) {
+    desenharProgressoBomba(b.acertos, b.total);
+  }
+  t.valida = true;
+  strlcpy(t.serial, b.serial, sizeof(t.serial));
+  t.ativo    = b.ativo;
+  t.segundos = b.segundos;
+  t.erros    = b.erros;
+  t.acertos  = b.acertos;
+  t.total    = b.total;
+}
+
+// Portado do default de drawDica() (exemplos/exemplo_modulo.ino, KTNE-ESP32).
+// O exemplo escreve a dica numa linha só, em fonte grande; aqui a fonte
+// diminui e o texto quebra em linhas quando não cabe.
+void dicaRecebida(uint8_t origem, const char* conteudo) {
+  limpar(COR_NORMAL);
+  tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
+  escreverCentro(10, 2, "DICA RECEBIDA");
+
+  char texto[20];
+  snprintf(texto, sizeof(texto), "De: Grupo %u", (unsigned)origem);
+  tft.setTextColor(ST77XX_CYAN, corFundoAtual);
+  escreverCentro(35, 2, texto);
+
+  tft.setTextColor(ST77XX_GREEN, corFundoAtual);
+  const size_t n = strlen(conteudo);
+  if (n * 3 * LARGURA_CARACTERE <= LARGURA - 2 * MARGEM) {
+    escreverCentro(70, 3, conteudo);
+  } else if (n * 2 * LARGURA_CARACTERE <= LARGURA - 2 * MARGEM) {
+    escreverCentro(72, 2, conteudo);
+  } else {
+    escreverQuebrado(62, conteudo, 3, 2);
+  }
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
+}
+
+// Portado do case 5 de drawDica() (exemplos/exemplo_modulo.ino, KTNE-ESP32).
+// Formato: "R1|<id><E|A><xx><yy>|...", x e y em % (00-99) do quadrado que
+// envolve o radar; E = inimigo, A = aliado. O id pode ter 1 ou 2 dígitos
+// (o G5 sorteia até 12 alvos).
+void dicaRadarG5(const char* conteudo) {
+  constexpr int16_t CX = 90;
+  constexpr int16_t CY = 67;
+  constexpr int16_t R  = 60;
+  constexpr int16_t RAIO_ALVO = 4;
+
+  limpar(COR_NORMAL);
+  tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
+  escreverCentro(3, 2, "DICA DO RADAR G5");
+  tft.drawCircle(CX, CY, R, COR_TEXTO);
+  tft.drawFastHLine(CX - R, CY, 2 * R + 1, COR_CINZA_ESCURO);
+  tft.drawFastVLine(CX, CY - R, 2 * R + 1, COR_CINZA_ESCURO);
+  tft.fillCircle(CX, CY, 3, ST77XX_CYAN);
+
+  if (strncmp(conteudo, "R1", 2) != 0 || (conteudo[2] != '|' && conteudo[2] != '\0')) {
+    tft.setTextColor(ST77XX_RED, corFundoAtual);
+    escreverCentro(60, 2, "DICA G5 INDISPONIVEL");
+    tft.setTextColor(COR_TEXTO, corFundoAtual);
+    return;
+  }
+
+  for (const char* p = conteudo; (p = strchr(p, '|')) != nullptr;) {
+    const char* q = ++p;
+    while (isdigit((unsigned char)*q)) q++;  // id do alvo
+    if (q == p || q - p > 2 || (*q != 'E' && *q != 'A')) continue;
+    const bool inimigo = *q++ == 'E';
+    if (!isdigit((unsigned char)q[0]) || !isdigit((unsigned char)q[1]) ||
+        !isdigit((unsigned char)q[2]) || !isdigit((unsigned char)q[3]) ||
+        (q[4] != '|' && q[4] != '\0')) continue;
+    const int16_t x = CX - R + ((q[0] - '0') * 10 + (q[1] - '0')) * 2 * R / 99;
+    const int16_t y = CY - R + ((q[2] - '0') * 10 + (q[3] - '0')) * 2 * R / 99;
+    if (inimigo) {
+      tft.drawCircle(x, y, RAIO_ALVO, ST77XX_RED);
+      tft.drawPixel(x, y, ST77XX_RED);
+    } else {
+      tft.fillCircle(x, y, RAIO_ALVO, ST77XX_CYAN);
+    }
+  }
+
+  tft.setTextColor(COR_CINZA_ESCURO, corFundoAtual);
+  escrever(8, 126, 1, "INIMIGO");
+  tft.drawCircle(4, 130, 3, ST77XX_RED);
+  tft.setTextColor(ST77XX_CYAN, corFundoAtual);
+  escrever(175, 126, 1, "ALIADO");
+  tft.fillCircle(170, 130, 3, ST77XX_CYAN);
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
+}
+
+// Portado do case 6 de drawDica() (exemplos/exemplo_modulo.ino, KTNE-ESP32).
+// No exemplo, o y do texto é o centro (MC_DATUM); aqui é o topo, por isso
+// cada y abaixo é o do exemplo menos metade da altura (4 * tamanho).
+void dicaLabirintoG6(const char posicoes[][TAMANHO_POSICAO_G6], uint8_t quantidade) {
+  limpar(COR_NORMAL);
+  escreverCentro(12 - 8, 2, "LABIRINTO (G6)");
+  tft.drawFastHLine(10, 26, 220, COR_CINZA_ESCURO);
+
+  if (quantidade == 0) {
+    tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
+    escreverCentro(52 - 8, 2, "Aguardando dica...");
+    tft.setTextColor(COR_CINZA_CLARO, corFundoAtual);
+    escreverCentro(84 - 4, 1, "Se aparecer a posicao de uma bomba,");
+    escreverCentro(98 - 4, 1, "avise quem esta jogando o LABIRINTO");
+    escreverCentro(112 - 4, 1, "para a bola NAO passar por ela.");
+    tft.setTextColor(COR_TEXTO, corFundoAtual);
+    return;
+  }
+
+  tft.setTextColor(ST77XX_YELLOW, corFundoAtual);
+  escreverCentro(40 - 8, 2, quantidade == 1 ? "BOMBA EM:" : "BOMBAS EM:");
+
+  // Posições separadas por dois espaços, ex.: "B4  C2  A1"
+  char linha[32] = "";
+  for (uint8_t i = 0; i < quantidade; i++) {
+    if (i > 0) strlcat(linha, "  ", sizeof(linha));
+    strlcat(linha, posicoes[i], sizeof(linha));
+  }
+  // Fonte menor conforme a quantidade, para caber na largura
+  const uint8_t tamanho = quantidade == 1 ? 5 : (quantidade == 2 ? 4 : 3);
+  tft.setTextColor(ST77XX_RED, corFundoAtual);
+  escreverCentro(74 - 4 * tamanho, tamanho, linha);
+
+  tft.setTextColor(COR_CINZA_CLARO, corFundoAtual);
+  escreverCentro(108 - 4, 1, "Avise quem esta jogando o LABIRINTO:");
+  escreverCentro(122 - 4, 1, "a bola NAO pode passar por ai!");
+  tft.setTextColor(COR_TEXTO, corFundoAtual);
 }
 
 void rodape(const char* esquerda, const char* direita) {
